@@ -62,7 +62,7 @@ jobs:
         if: always()
         with:
           sarif_file: "release/${{ matrix.name }}-trivy.sarif"
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-name: "${{ steps.ecr.outputs.registry }}/${{ vars.ECR_PREFIX }}/${{ matrix.name }}"
           subject-digest: "${{ steps.build.outputs.digest }}"
