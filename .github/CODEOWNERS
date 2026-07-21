@@ -1,0 +1,6 @@
+* @repository-owner
+/apps/api/ @repository-owner
+/apps/worker/ @repository-owner
+/apps/web/ @repository-owner
+/infra/terraform/ @repository-owner
+/.github/workflows/ @repository-owner

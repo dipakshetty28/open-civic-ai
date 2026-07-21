@@ -1,0 +1,329 @@
+name: open-civic-ai
+services:
+  api:
+    build:
+      context: C:\Users\dipak\OneDrive\Documents\open-civic-ai
+      dockerfile: apps/api/Dockerfile
+    cap_drop:
+      - ALL
+    depends_on:
+      localstack:
+        condition: service_healthy
+        required: true
+      migrate:
+        condition: service_completed_successfully
+        required: true
+      opensearch:
+        condition: service_healthy
+        required: true
+      redis:
+        condition: service_healthy
+        required: true
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_SECRET_ACCESS_KEY: test
+      OPEN_CIVIC_AUTH_MODE: development
+      OPEN_CIVIC_DATABASE_URL: postgresql+asyncpg://open_civic:open_civic@postgres:5432/open_civic
+      OPEN_CIVIC_DEV_TOKEN: dev-admin
+      OPEN_CIVIC_EMBEDDING_PROVIDER: local
+      OPEN_CIVIC_ENVIRONMENT: local
+      OPEN_CIVIC_MODEL_PROVIDER: local
+      OPEN_CIVIC_OBJECT_STORE_BACKEND: s3
+      OPEN_CIVIC_OPENSEARCH_URL: http://opensearch:9200
+      OPEN_CIVIC_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OPEN_CIVIC_QUEUE_BACKEND: sqs
+      OPEN_CIVIC_REDIS_URL: redis://redis:6379/0
+      OPEN_CIVIC_S3_BUCKET: open-civic-ai-local
+      OPEN_CIVIC_S3_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_S3_REGION: us-east-1
+      OPEN_CIVIC_SECRET_BACKEND: secretsmanager
+      OPEN_CIVIC_SECRETS_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_SECRETS_REGION: us-east-1
+      OPEN_CIVIC_SQS_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_SQS_QUEUE_URL: http://localstack:4566/000000000000/open-civic-ingestion
+    networks:
+      backend: null
+      frontend: null
+    ports:
+      - mode: ingress
+        target: 8000
+        published: "8000"
+        protocol: tcp
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+  localstack:
+    environment:
+      AWS_DEFAULT_REGION: us-east-1
+      SERVICES: s3,sqs,eventbridge,secretsmanager,kms
+      SQS_ENDPOINT_STRATEGY: path
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://localhost:4566/_localstack/health | grep -q available
+      timeout: 5s
+      interval: 5s
+      retries: 30
+    image: localstack/localstack:4.4.0
+    networks:
+      backend: null
+    volumes:
+      - type: volume
+        source: localstack-data
+        target: /var/lib/localstack
+        volume: {}
+      - type: bind
+        source: C:\Users\dipak\OneDrive\Documents\open-civic-ai\docker\localstack\init.sh
+        target: /etc/localstack/init/ready.d/init.sh
+        read_only: true
+        bind: {}
+  migrate:
+    build:
+      context: C:\Users\dipak\OneDrive\Documents\open-civic-ai
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: true
+    entrypoint:
+      - alembic
+      - upgrade
+      - head
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_SECRET_ACCESS_KEY: test
+      OPEN_CIVIC_AUTH_MODE: development
+      OPEN_CIVIC_DATABASE_URL: postgresql+asyncpg://open_civic:open_civic@postgres:5432/open_civic
+      OPEN_CIVIC_DEV_TOKEN: dev-admin
+      OPEN_CIVIC_EMBEDDING_PROVIDER: local
+      OPEN_CIVIC_ENVIRONMENT: local
+      OPEN_CIVIC_MODEL_PROVIDER: local
+      OPEN_CIVIC_OBJECT_STORE_BACKEND: s3
+      OPEN_CIVIC_OPENSEARCH_URL: http://opensearch:9200
+      OPEN_CIVIC_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OPEN_CIVIC_QUEUE_BACKEND: sqs
+      OPEN_CIVIC_REDIS_URL: redis://redis:6379/0
+      OPEN_CIVIC_S3_BUCKET: open-civic-ai-local
+      OPEN_CIVIC_S3_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_S3_REGION: us-east-1
+      OPEN_CIVIC_SECRET_BACKEND: secretsmanager
+      OPEN_CIVIC_SECRETS_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_SECRETS_REGION: us-east-1
+      OPEN_CIVIC_SQS_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_SQS_QUEUE_URL: http://localstack:4566/000000000000/open-civic-ingestion
+    networks:
+      backend: null
+    restart: "no"
+    volumes:
+      - type: bind
+        source: C:\Users\dipak\OneDrive\Documents\open-civic-ai\alembic.ini
+        target: /app/alembic.ini
+        read_only: true
+        bind: {}
+      - type: bind
+        source: C:\Users\dipak\OneDrive\Documents\open-civic-ai\migrations
+        target: /app/migrations
+        read_only: true
+        bind: {}
+  opensearch:
+    environment:
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      discovery.type: single-node
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl -fsS http://localhost:9200/_cluster/health || exit 1
+      timeout: 5s
+      interval: 10s
+      retries: 30
+    image: opensearchproject/opensearch:2.19.1
+    networks:
+      backend: null
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    volumes:
+      - type: volume
+        source: opensearch-data
+        target: /usr/share/opensearch/data
+        volume: {}
+  otel-collector:
+    command:
+      - --config=/etc/otelcol/config.yaml
+    image: otel/opentelemetry-collector-contrib:0.128.0
+    networks:
+      backend: null
+    ports:
+      - mode: ingress
+        target: 4317
+        published: "4317"
+        protocol: tcp
+      - mode: ingress
+        target: 4318
+        published: "4318"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: C:\Users\dipak\OneDrive\Documents\open-civic-ai\docker\otel-collector.yaml
+        target: /etc/otelcol/config.yaml
+        read_only: true
+        bind: {}
+  postgres:
+    environment:
+      POSTGRES_DB: open_civic
+      POSTGRES_PASSWORD: open_civic
+      POSTGRES_USER: open_civic
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U open_civic -d open_civic
+      timeout: 5s
+      interval: 5s
+      retries: 20
+    image: pgvector/pgvector:pg17
+    networks:
+      backend: null
+    volumes:
+      - type: volume
+        source: postgres-data
+        target: /var/lib/postgresql/data
+        volume: {}
+  redis:
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory-policy
+      - allkeys-lru
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - ping
+      timeout: 3s
+      interval: 5s
+      retries: 20
+    image: redis:7.4.2-alpine
+    networks:
+      backend: null
+    volumes:
+      - type: volume
+        source: redis-data
+        target: /data
+        volume: {}
+  web:
+    build:
+      context: C:\Users\dipak\OneDrive\Documents\open-civic-ai
+      dockerfile: apps/web/Dockerfile
+    cap_drop:
+      - ALL
+    depends_on:
+      api:
+        condition: service_healthy
+        required: true
+    environment:
+      API_BASE_URL: http://api:8000
+      APP_ENV: local
+      OPEN_CIVIC_DEV_TOKEN: dev-admin
+    networks:
+      frontend: null
+    ports:
+      - mode: ingress
+        target: 3000
+        published: "3000"
+        protocol: tcp
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+  worker:
+    build:
+      context: C:\Users\dipak\OneDrive\Documents\open-civic-ai
+      dockerfile: apps/worker/Dockerfile
+    cap_drop:
+      - ALL
+    depends_on:
+      localstack:
+        condition: service_healthy
+        required: true
+      migrate:
+        condition: service_completed_successfully
+        required: true
+      opensearch:
+        condition: service_healthy
+        required: true
+    environment:
+      AWS_ACCESS_KEY_ID: test
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_SECRET_ACCESS_KEY: test
+      OPEN_CIVIC_AUTH_MODE: development
+      OPEN_CIVIC_DATABASE_URL: postgresql+asyncpg://open_civic:open_civic@postgres:5432/open_civic
+      OPEN_CIVIC_DEV_TOKEN: dev-admin
+      OPEN_CIVIC_EMBEDDING_PROVIDER: local
+      OPEN_CIVIC_ENVIRONMENT: local
+      OPEN_CIVIC_MODEL_PROVIDER: local
+      OPEN_CIVIC_OBJECT_STORE_BACKEND: s3
+      OPEN_CIVIC_OPENSEARCH_URL: http://opensearch:9200
+      OPEN_CIVIC_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OPEN_CIVIC_QUEUE_BACKEND: sqs
+      OPEN_CIVIC_REDIS_URL: redis://redis:6379/0
+      OPEN_CIVIC_S3_BUCKET: open-civic-ai-local
+      OPEN_CIVIC_S3_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_S3_REGION: us-east-1
+      OPEN_CIVIC_SECRET_BACKEND: secretsmanager
+      OPEN_CIVIC_SECRETS_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_SECRETS_REGION: us-east-1
+      OPEN_CIVIC_SQS_ENDPOINT_URL: http://localstack:4566
+      OPEN_CIVIC_SQS_QUEUE_URL: http://localstack:4566/000000000000/open-civic-ingestion
+    networks:
+      backend: null
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+networks:
+  backend:
+    name: open-civic-ai_backend
+    internal: true
+  frontend:
+    name: open-civic-ai_frontend
+volumes:
+  localstack-data:
+    name: open-civic-ai_localstack-data
+  opensearch-data:
+    name: open-civic-ai_opensearch-data
+  postgres-data:
+    name: open-civic-ai_postgres-data
+  redis-data:
+    name: open-civic-ai_redis-data
+x-app-env:
+  AWS_ACCESS_KEY_ID: test
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_SECRET_ACCESS_KEY: test
+  OPEN_CIVIC_AUTH_MODE: development
+  OPEN_CIVIC_DATABASE_URL: postgresql+asyncpg://open_civic:open_civic@postgres:5432/open_civic
+  OPEN_CIVIC_DEV_TOKEN: dev-admin
+  OPEN_CIVIC_EMBEDDING_PROVIDER: local
+  OPEN_CIVIC_ENVIRONMENT: local
+  OPEN_CIVIC_MODEL_PROVIDER: local
+  OPEN_CIVIC_OBJECT_STORE_BACKEND: s3
+  OPEN_CIVIC_OPENSEARCH_URL: http://opensearch:9200
+  OPEN_CIVIC_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  OPEN_CIVIC_QUEUE_BACKEND: sqs
+  OPEN_CIVIC_REDIS_URL: redis://redis:6379/0
+  OPEN_CIVIC_S3_BUCKET: open-civic-ai-local
+  OPEN_CIVIC_S3_ENDPOINT_URL: http://localstack:4566
+  OPEN_CIVIC_S3_REGION: us-east-1
+  OPEN_CIVIC_SECRET_BACKEND: secretsmanager
+  OPEN_CIVIC_SECRETS_ENDPOINT_URL: http://localstack:4566
+  OPEN_CIVIC_SECRETS_REGION: us-east-1
+  OPEN_CIVIC_SQS_ENDPOINT_URL: http://localstack:4566
+  OPEN_CIVIC_SQS_QUEUE_URL: http://localstack:4566/000000000000/open-civic-ingestion

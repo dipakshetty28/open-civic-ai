@@ -1,0 +1,17 @@
+name: Feature request
+description: Propose a production capability
+title: "feat: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: Problem and users}
+    validations: {required: true}
+  - type: textarea
+    id: acceptance
+    attributes: {label: Acceptance criteria}
+    validations: {required: true}
+  - type: textarea
+    id: risks
+    attributes: {label: Security, tenancy, data, AI, cost, and operational risks}
+    validations: {required: true}

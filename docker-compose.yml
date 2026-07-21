@@ -1,0 +1,166 @@
+name: open-civic-ai
+x-app-env: &app-env
+  OPEN_CIVIC_ENVIRONMENT: local
+  OPEN_CIVIC_DATABASE_URL: postgresql+asyncpg://open_civic:open_civic@postgres:5432/open_civic
+  OPEN_CIVIC_AUTH_MODE: development
+  OPEN_CIVIC_SECRET_BACKEND: secretsmanager
+  OPEN_CIVIC_SECRETS_REGION: us-east-1
+  OPEN_CIVIC_SECRETS_ENDPOINT_URL: http://localstack:4566
+  OPEN_CIVIC_DEV_TOKEN: ${OPEN_CIVIC_DEV_TOKEN:-dev-admin}
+  OPEN_CIVIC_OBJECT_STORE_BACKEND: s3
+  OPEN_CIVIC_S3_BUCKET: open-civic-ai-local
+  OPEN_CIVIC_S3_ENDPOINT_URL: http://localstack:4566
+  OPEN_CIVIC_S3_REGION: us-east-1
+  OPEN_CIVIC_QUEUE_BACKEND: sqs
+  OPEN_CIVIC_SQS_ENDPOINT_URL: http://localstack:4566
+  OPEN_CIVIC_SQS_QUEUE_URL: http://localstack:4566/000000000000/open-civic-ingestion
+  OPEN_CIVIC_REDIS_URL: redis://redis:6379/0
+  OPEN_CIVIC_OPENSEARCH_URL: http://opensearch:9200
+  OPEN_CIVIC_MODEL_PROVIDER: local
+  OPEN_CIVIC_EMBEDDING_PROVIDER: local
+  OPEN_CIVIC_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_DEFAULT_REGION: us-east-1
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: open_civic
+      POSTGRES_USER: open_civic
+      POSTGRES_PASSWORD: open_civic
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U open_civic -d open_civic"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
+
+  redis:
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "allkeys-lru"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    volumes: [opensearch-data:/usr/share/opensearch/data]
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks: [backend]
+
+  localstack:
+    image: localstack/localstack:4.4.0
+    environment:
+      SERVICES: s3,sqs,eventbridge,secretsmanager,kms
+      AWS_DEFAULT_REGION: us-east-1
+      SQS_ENDPOINT_STRATEGY: path
+    volumes:
+      - localstack-data:/var/lib/localstack
+      - ./docker/localstack/init.sh:/etc/localstack/init/ready.d/init.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://localhost:4566/_localstack/health | grep -q available"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [backend]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.128.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes: ["./docker/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
+    ports: ["4317:4317", "4318:4318"]
+    networks: [backend]
+
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    entrypoint: ["alembic", "upgrade", "head"]
+    environment: *app-env
+    volumes: ["./alembic.ini:/app/alembic.ini:ro", "./migrations:/app/migrations:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+    restart: "no"
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment: *app-env
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      opensearch: { condition: service_healthy }
+      localstack: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [frontend, backend]
+
+  worker:
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      opensearch: { condition: service_healthy }
+      localstack: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [backend]
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    environment:
+      APP_ENV: local
+      API_BASE_URL: http://api:8000
+      OPEN_CIVIC_DEV_TOKEN: ${OPEN_CIVIC_DEV_TOKEN:-dev-admin}
+    ports: ["3000:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    networks: [frontend]
+
+  sandbox-runner:
+    profiles: [sandbox]
+    build: { context: ., dockerfile: apps/sandbox-runner/Dockerfile }
+    environment:
+      SANDBOX_SIGNING_SECRET: ${SANDBOX_SIGNING_SECRET:-local-only-change-me}
+    network_mode: none
+    read_only: true
+    tmpfs: [/tmp, /output]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 1.0
+
+networks:
+  frontend: {}
+  backend:
+    internal: true
+volumes:
+  postgres-data: {}
+  redis-data: {}
+  opensearch-data: {}
+  localstack-data: {}

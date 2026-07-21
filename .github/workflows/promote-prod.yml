@@ -1,0 +1,65 @@
+name: Promote production
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Build run ID already verified in stage
+        required: true
+      release_approval_ticket:
+        description: Approved release/change ticket identifier
+        required: true
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.10.0"}
+      - run: uv sync --extra dev --frozen
+      - run: uv run python scripts/check_release_readiness.py
+  promote:
+    needs: readiness
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+          path: release
+          run-id: "${{ inputs.build_run_id }}"
+          github-token: "${{ secrets.GITHUB_TOKEN }}"
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.10.0"}
+      - run: uv sync --frozen
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}"
+          aws-region: "${{ vars.AWS_REGION }}"
+      - name: Record approval ticket
+        run: printf '%s\n' '${{ inputs.release_approval_ticket }}' > release/approval-ticket.txt
+      - name: Deploy approved digest set
+        env:
+          ECS_CLUSTER: "${{ vars.ECS_CLUSTER }}"
+          ECS_API_SERVICE: "${{ vars.ECS_API_SERVICE }}"
+          ECS_WEB_SERVICE: "${{ vars.ECS_WEB_SERVICE }}"
+          ECS_WORKER_SERVICE: "${{ vars.ECS_WORKER_SERVICE }}"
+          ECS_API_TASK_FAMILY: "${{ vars.ECS_API_TASK_FAMILY }}"
+          ECS_WEB_TASK_FAMILY: "${{ vars.ECS_WEB_TASK_FAMILY }}"
+          ECS_WORKER_TASK_FAMILY: "${{ vars.ECS_WORKER_TASK_FAMILY }}"
+          ECS_MIGRATION_TASK_FAMILY: "${{ vars.ECS_MIGRATION_TASK_FAMILY }}"
+          ECS_SUBNET_IDS: "${{ vars.ECS_SUBNET_IDS }}"
+          ECS_SECURITY_GROUP_IDS: "${{ vars.ECS_SECURITY_GROUP_IDS }}"
+        run: uv run python scripts/deploy_ecs.py --manifest release/release-manifest.json
+      - run: |
+          curl --fail --retry 20 --retry-delay 15 "${{ vars.APPLICATION_URL }}/api/backend/api/v1/health"
+          curl --fail --retry 20 --retry-delay 15 "${{ vars.APPLICATION_URL }}/api/backend/api/v1/ready"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: production-release-evidence
+          path: release/
+          retention-days: 365

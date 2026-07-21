@@ -1,0 +1,13 @@
+.git
+.github
+.venv
+node_modules
+**/node_modules
+**/.next
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.data
+.env
+*.log
+terraform.tfstate*

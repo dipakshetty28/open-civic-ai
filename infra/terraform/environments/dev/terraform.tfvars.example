@@ -1,0 +1,8 @@
+region         = "us-east-1"
+domain_name    = "dev.open-civic-ai.example.com"
+hosted_zone_id = "Z0123456789EXAMPLE"
+api_image      = "123456789012.dkr.ecr.us-east-1.amazonaws.com/open-civic-ai-dev/api@sha256:REPLACE"
+web_image      = "123456789012.dkr.ecr.us-east-1.amazonaws.com/open-civic-ai-dev/web@sha256:REPLACE"
+worker_image   = "123456789012.dkr.ecr.us-east-1.amazonaws.com/open-civic-ai-dev/worker@sha256:REPLACE"
+sandbox_image  = "123456789012.dkr.ecr.us-east-1.amazonaws.com/open-civic-ai-dev/sandbox@sha256:REPLACE"
+alarm_email    = "platform@example.com"

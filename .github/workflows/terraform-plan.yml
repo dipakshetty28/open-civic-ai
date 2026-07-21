@@ -1,0 +1,20 @@
+name: Terraform plans
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["infra/terraform/**"]
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {environment: [dev, stage, prod]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: "1.12.2"}
+      - run: terraform -chdir=infra/terraform/environments/${{ matrix.environment }} fmt -recursive
+      - run: terraform -chdir=infra/terraform/environments/${{ matrix.environment }} init -backend=false
+      - run: terraform -chdir=infra/terraform/environments/${{ matrix.environment }} validate

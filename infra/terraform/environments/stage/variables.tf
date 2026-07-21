@@ -1,0 +1,10 @@
+variable "region" { type = string
+ default = "us-east-1" }
+variable "domain_name" { type = string }
+variable "hosted_zone_id" { type = string }
+variable "api_image" { type = string }
+variable "web_image" { type = string }
+variable "worker_image" { type = string }
+variable "sandbox_image" { type = string }
+variable "alarm_email" { type = string
+ default = "" }

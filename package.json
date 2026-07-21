@@ -1,0 +1,15 @@
+{
+  "name": "open-civic-ai",
+  "private": true,
+  "packageManager": "pnpm@10.29.3",
+  "scripts": {
+    "dev": "pnpm --filter @open-civic/web dev",
+    "build": "pnpm --filter @open-civic/web build",
+    "lint": "pnpm --filter @open-civic/web lint",
+    "typecheck": "pnpm --filter @open-civic/web typecheck",
+    "test": "pnpm --filter @open-civic/web test",
+    "contracts:generate": "uv run python scripts/generate_openapi.py && pnpm --filter @open-civic/web contracts:generate",
+    "contracts:check": "pnpm --filter @open-civic/web contracts:check",
+    "e2e": "pnpm --filter @open-civic/web e2e"
+  }
+}

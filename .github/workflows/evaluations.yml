@@ -1,0 +1,19 @@
+name: AI evaluations
+on:
+  pull_request:
+    paths: ["packages/retrieval/**", "packages/model-gateway/**", "packages/agent-workflows/**", "tests/evaluation/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.10.0"}
+      - run: uv sync --extra dev --frozen
+      - run: uv run python scripts/run_evaluations.py --suite release --offline
+      - run: uv run pytest -q tests/evaluation tests/security
+      - uses: actions/upload-artifact@v4
+        with: {name: evaluation-evidence, path: reports/, retention-days: 90}

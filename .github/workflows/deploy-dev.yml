@@ -1,0 +1,55 @@
+name: Deploy dev
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: GitHub Actions run ID containing release-manifest
+        required: true
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+jobs:
+  deploy:
+    environment: dev
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-manifest
+          path: release
+          run-id: "${{ inputs.build_run_id }}"
+          github-token: "${{ secrets.GITHUB_TOKEN }}"
+      - uses: astral-sh/setup-uv@v6
+        with: {version: "0.10.0"}
+      - run: uv sync --frozen
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: "${{ vars.AWS_DEPLOY_ROLE_ARN }}"
+          aws-region: "${{ vars.AWS_REGION }}"
+      - name: Deploy immutable task definitions
+        env:
+          ECS_CLUSTER: "${{ vars.ECS_CLUSTER }}"
+          ECS_API_SERVICE: "${{ vars.ECS_API_SERVICE }}"
+          ECS_WEB_SERVICE: "${{ vars.ECS_WEB_SERVICE }}"
+          ECS_WORKER_SERVICE: "${{ vars.ECS_WORKER_SERVICE }}"
+          ECS_API_TASK_FAMILY: "${{ vars.ECS_API_TASK_FAMILY }}"
+          ECS_WEB_TASK_FAMILY: "${{ vars.ECS_WEB_TASK_FAMILY }}"
+          ECS_WORKER_TASK_FAMILY: "${{ vars.ECS_WORKER_TASK_FAMILY }}"
+          ECS_MIGRATION_TASK_FAMILY: "${{ vars.ECS_MIGRATION_TASK_FAMILY }}"
+          ECS_SUBNET_IDS: "${{ vars.ECS_SUBNET_IDS }}"
+          ECS_SECURITY_GROUP_IDS: "${{ vars.ECS_SECURITY_GROUP_IDS }}"
+        run: uv run python scripts/deploy_ecs.py --manifest release/release-manifest.json
+      - name: Health and smoke checks
+        run: |
+          curl --fail --retry 20 --retry-delay 15 "${{ vars.APPLICATION_URL }}/api/backend/api/v1/health"
+          curl --fail --retry 20 --retry-delay 15 "${{ vars.APPLICATION_URL }}/api/backend/api/v1/ready"
+      - run: uv run python scripts/run_evaluations.py --suite smoke --offline
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dev-release-evidence
+          path: |
+            release/release-manifest.json
+            reports/
+          retention-days: 90

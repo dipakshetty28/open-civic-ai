@@ -1,0 +1,64 @@
+variable "name" { type = string }
+variable "environment" { type = string }
+variable "region" {
+  type = string
+  validation {
+    condition = var.region == "us-east-1"
+    error_message = "This baseline currently requires us-east-1 because CloudFront WAF and ACM certificates are created in the same provider region."
+  }
+}
+variable "vpc_cidr" { type = string }
+variable "domain_name" { type = string }
+variable "hosted_zone_id" { type = string }
+variable "api_image" { type = string }
+variable "web_image" { type = string }
+variable "worker_image" { type = string }
+variable "sandbox_image" { type = string }
+variable "model_provider" { type = string
+ default = "bedrock" }
+variable "model_name" { type = string
+ default = "anthropic.claude-3-5-sonnet-20241022-v2:0" }
+variable "embedding_model" { type = string
+ default = "amazon.titan-embed-text-v2:0" }
+variable "api_cpu" { type = number
+ default = 1024 }
+variable "api_memory" { type = number
+ default = 2048 }
+variable "web_cpu" { type = number
+ default = 512 }
+variable "web_memory" { type = number
+ default = 1024 }
+variable "worker_cpu" { type = number
+ default = 2048 }
+variable "worker_memory" { type = number
+ default = 4096 }
+variable "api_desired_count" { type = number
+ default = 2 }
+variable "web_desired_count" { type = number
+ default = 2 }
+variable "worker_desired_count" { type = number
+ default = 2 }
+variable "db_instance_class" { type = string
+ default = "db.r7g.large" }
+variable "db_allocated_storage" { type = number
+ default = 100 }
+variable "db_max_allocated_storage" { type = number
+ default = 1000 }
+variable "postgres_engine_version" { type = string
+ default = "17.4" }
+variable "redis_node_type" { type = string
+ default = "cache.r7g.large" }
+variable "single_nat_gateway" { type = bool
+ default = false }
+variable "enable_deletion_protection" { type = bool
+ default = true }
+variable "log_retention_days" { type = number
+ default = 90 }
+variable "monthly_budget_usd" { type = number
+ default = 3000 }
+variable "alarm_email" { type = string
+ default = "" }
+variable "allowed_signup" { type = bool
+ default = false }
+variable "tags" { type = map(string)
+ default = {} }
