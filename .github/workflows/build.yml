@@ -50,7 +50,7 @@ jobs:
           mkdir -p release
           printf '{"name":"%s","image":"%s@%s"}\n' '${{ matrix.name }}' '${{ steps.ecr.outputs.registry }}/${{ vars.ECR_PREFIX }}/${{ matrix.name }}' '${{ steps.build.outputs.digest }}' > release/${{ matrix.name }}.json
       - name: Scan pushed image
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: "${{ steps.ecr.outputs.registry }}/${{ vars.ECR_PREFIX }}/${{ matrix.name }}@${{ steps.build.outputs.digest }}"
           format: sarif
